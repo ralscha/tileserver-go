@@ -16,6 +16,7 @@ import (
 	"syscall"
 
 	"github.com/ralscha/tileserver-go/internal/config"
+	"github.com/ralscha/tileserver-go/internal/mbtiles"
 	"github.com/ralscha/tileserver-go/internal/server"
 )
 
@@ -33,6 +34,27 @@ func main() {
 }
 
 func run(args []string) (resultErr error) {
+	if len(args) > 0 && args[0] == "zoom" {
+		if len(args) != 2 {
+			return errors.New("usage: tileserver zoom archive.mbtiles")
+		}
+		ctx := context.Background()
+		archive, err := mbtiles.Open(ctx, "zoom", args[1], mbtiles.Options{MaxConnections: 1})
+		if err != nil {
+			return err
+		}
+		defer func() { resultErr = errors.Join(resultErr, archive.Close()) }()
+		minZoom, maxZoom, err := archive.StoredZoomRange(ctx)
+		if err != nil {
+			return err
+		}
+		if !minZoom.Valid {
+			fmt.Println("No stored tiles")
+			return nil
+		}
+		fmt.Printf("Minimum zoom: %d\nMaximum zoom: %d\n", minZoom.Int64, maxZoom.Int64)
+		return nil
+	}
 	cfg, options, err := parseFlags(args, config.Default())
 	if errors.Is(err, flag.ErrHelp) {
 		return nil
@@ -188,7 +210,7 @@ func parseFlags(args []string, cfg config.Config) (config.Config, commandOptions
 	flags.StringVar(&options.logFormat, "log-format", options.logFormat, "log format: text or json")
 	flags.BoolVar(&options.showVersion, "version", false, "print version and exit")
 	flags.Usage = func() {
-		_, _ = fmt.Fprintf(flags.Output(), "Usage: tileserver [options] [source.mbtiles ...]\n\n")
+		_, _ = fmt.Fprintf(flags.Output(), "Usage: tileserver [options] [source.mbtiles ...]\n       tileserver zoom archive.mbtiles\n\n")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {

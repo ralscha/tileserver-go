@@ -173,6 +173,12 @@ func (s *Store) ModTime() time.Time   { return s.modTime }
 func (s *Store) FileSize() int64      { return s.fileSize }
 func (s *Store) DBStats() sql.DBStats { return s.db.Stats() }
 
+// StoredZoomRange reads zoom levels from tile rows, independent of metadata hints.
+func (s *Store) StoredZoomRange(ctx context.Context) (minZoom, maxZoom sql.NullInt64, err error) {
+	err = s.db.QueryRowContext(ctx, "SELECT (SELECT min(zoom_level) FROM tiles), (SELECT max(zoom_level) FROM tiles)").Scan(&minZoom, &maxZoom)
+	return
+}
+
 func (s *Store) Close() error {
 	if s.gridDataStmt != nil {
 		_ = s.gridDataStmt.Close()
@@ -292,8 +298,8 @@ func (s *Store) loadMetadata(ctx context.Context) error {
 	minZoom, minOK := parseZoom(raw["minzoom"])
 	maxZoom, maxOK := parseZoom(raw["maxzoom"])
 	if !minOK || !maxOK {
-		var foundMin, foundMax sql.NullInt64
-		if err := s.db.QueryRowContext(ctx, `SELECT (SELECT min(zoom_level) FROM tiles), (SELECT max(zoom_level) FROM tiles)`).Scan(&foundMin, &foundMax); err != nil {
+		foundMin, foundMax, err := s.StoredZoomRange(ctx)
+		if err != nil {
 			return fmt.Errorf("derive zoom range: %w", err)
 		}
 		if !minOK && foundMin.Valid {

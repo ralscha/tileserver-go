@@ -76,6 +76,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 			_ = s.Close()
 			return nil, fmt.Errorf("open source %q: %w", id, openErr)
 		}
+		meta := store.Metadata()
+		logger.Info("loaded tile archive", "source", id, "bounds", meta.Bounds, "bounds_from_metadata", meta.HasBounds)
 		s.sources[id] = store
 		s.sourceIDs = append(s.sourceIDs, id)
 	}
