@@ -781,6 +781,18 @@ func BenchmarkCachedUTFGridHTTP(b *testing.B) {
 	benchmarkHTTPHandler(b, handler, "/data/openmaptiles/1/1/0.grid.json", "gzip", http.StatusOK, 0)
 }
 
+func BenchmarkUncachedUTFGridHTTP(b *testing.B) {
+	for _, encoding := range []string{"gzip", "identity"} {
+		b.Run(encoding, func(b *testing.B) {
+			tileServer := newTestServerWithConfig(b, []byte("tile"), func(cfg *config.Config) {
+				cfg.Observability.Metrics = false
+			})
+			tileServer.cache = tilecache.New(0)
+			benchmarkHTTPHandler(b, tileServer.Handler(), "/data/openmaptiles/1/1/0.grid.json", encoding, http.StatusOK, 0)
+		})
+	}
+}
+
 func BenchmarkCachedMetadataHTTP(b *testing.B) {
 	tileServer := newTestServerWithConfig(b, []byte("tile"), func(cfg *config.Config) {
 		cfg.PublicURL = "https://maps.example.test"

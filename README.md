@@ -181,6 +181,38 @@ writer so response-body buffering does not distort allocation measurements:
 task bench
 ```
 
+### SIMD investigation
+
+The server already benefits from Go's hardware-accelerated `hash/crc32` implementation for
+ETags and gzip checksums. On Go 1.27.4, linux/amd64, and an Intel Xeon Platinum 8573C, three
+300 ms runs of the synthetic benchmarks below gave these approximate ranges:
+
+| Path | Default | `cpu.pclmulqdq=off` |
+| --- | ---: | ---: |
+| 36 KiB tile checksum | 0.92 µs | 17.4–17.5 µs |
+| Compress repeated 36 KiB payload | 15.7–15.9 µs | 32.2–32.5 µs |
+| Expand repeated 36 KiB payload | 38–43 µs | 52 µs |
+| Uncached HTTP, stored gzip sent as identity | 77–83 µs | 110–111 µs |
+| Uncached HTTP, stored gzip passed through | 14.5–15.2 µs | 14.6–15.0 µs |
+| Cached HTTP, identity | 6.0–6.1 µs | 6.1 µs |
+
+The uncached tile fixture stores a highly compressible 32 KiB tile as gzip. The UTFGrid
+benchmark exercises a small grid with separate grid data and showed no clear difference.
+These synthetic, single-machine results are not a prediction for real tiles: cache hits,
+tile sizes, compressibility, storage, and hardware all matter. Disabling a CPU feature
+can affect other standard-library code as well; this is not a benchmark of the proposed
+Go 1.28 SIMD API. Go 1.27's SIMD API is experimental, and Go 1.28 was not available for
+this investigation. No custom SIMD implementation is justified by these measurements;
+compare one against the existing accelerated implementation and realistic archives before
+changing the production path.
+
+On supported amd64 systems, reproduce the comparison with:
+
+```sh
+go test ./internal/server -run '^$' -bench '^(BenchmarkTileChecksum|BenchmarkCompressGzip|BenchmarkExpandGzip|BenchmarkUncachedTileHTTP|BenchmarkCachedTileHTTPMetricsDisabled|BenchmarkUncachedUTFGridHTTP)$' -benchmem -benchtime=300ms -count=3
+GODEBUG=cpu.pclmulqdq=off go test ./internal/server -run '^$' -bench '^(BenchmarkTileChecksum|BenchmarkCompressGzip|BenchmarkExpandGzip|BenchmarkUncachedTileHTTP|BenchmarkCachedTileHTTPMetricsDisabled|BenchmarkUncachedUTFGridHTTP)$' -benchmem -benchtime=300ms -count=3
+```
+
 ## Verification
 
 Install [Task](https://taskfile.dev/) to use the repository's cross-platform development commands:
